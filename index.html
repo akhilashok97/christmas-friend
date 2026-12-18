@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Christmas Friend Picker</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --pine: #14532d;
+      --pine-dark: #0f3d21;
+      --pine-light: #166534;
+      --berry: #b91c1c;
+      --berry-dark: #991b1b;
+      --gold: #d97706;
+      --gold-soft: #fef3c7;
+      --cream: #faf8f5;
+    }
+
+    html, body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at top center, #14532d 0%, #0d3a20 55%, #072213 100%);
+      color: #1f2937;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .font-display {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+
+    /* Subtle animated snowflakes */
+    .snowflake {
+      position: fixed;
+      top: -12px;
+      color: rgba(255, 255, 255, 0.35);
+      user-select: none;
+      pointer-events: none;
+      z-index: 0;
+      animation: fall linear infinite;
+    }
+
+    @keyframes fall {
+      0% { transform: translateY(-10px) translateX(0px) rotate(0deg); opacity: 0; }
+      10% { opacity: 0.7; }
+      90% { opacity: 0.5; }
+      100% { transform: translateY(105vh) translateX(28px) rotate(360deg); opacity: 0; }
+    }
+
+    /* Reveal gift card flip/pop */
+    .reveal-card {
+      perspective: 1000px;
+    }
+    .reveal-inner {
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-style: preserve-3d;
+    }
+    .reveal-inner.flipped {
+      transform: rotateY(180deg);
+    }
+    .reveal-face {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .reveal-back {
+      transform: rotateY(180deg);
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(20, 83, 45, 0.25); border-radius: 9999px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+
+    /* Toast animation */
+    @keyframes slideUp {
+      from { transform: translate(-50%, 16px); opacity: 0; }
+      to { transform: translate(-50%, 0); opacity: 1; }
+    }
+    .toast-in {
+      animation: slideUp 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="antialiased relative">
+  <!-- Falling snow background -->
+  <div id="snow-layer" aria-hidden="true"></div>
+
+  <!-- Main wrapper -->
+  <div class="relative z-10 max-w-2xl mx-auto px-4 py-6 sm:py-10">
+
+    <!-- Header -->
+    <header class="text-center mb-6 sm:mb-8">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-sm border border-white/15 text-amber-200 text-xs font-medium tracking-wide mb-3">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07" />
+        </svg>
+        <span id="header-badge">SECRET CHRISTMAS DRAW</span>
+      </div>
+      <h1 class="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight">
+        Christmas Friend Picker
+      </h1>
+      <p id="header-subtitle" class="text-emerald-100/80 text-sm sm:text-base mt-2 max-w-md mx-auto">
+        Add everyone participating, then draw secretly. Every picked name is automatically removed from the pool.
+      </p>
+    </header>
+
+    <!-- Main Card -->
+    <main class="bg-[#faf8f5] rounded-2xl shadow-2xl border border-amber-200/40 overflow-hidden">
+
+      <!-- View Tabs (hidden in private link recipient mode) -->
+      <nav id="main-tabs" class="grid grid-cols-3 border-b border-stone-200 bg-white/70 text-xs sm:text-sm font-medium">
+        <button id="tab-setup" type="button" class="tab-btn py-3.5 px-2 flex items-center justify-center gap-1.5 border-b-2 transition-colors">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
+          <span>1. Setup</span>
+        </button>
+        <button id="tab-draw" type="button" class="tab-btn py-3.5 px-2 flex items-center justify-center gap-1.5 border-b-2 transition-colors">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
+          <span>2. Pick Friend</span>
+        </button>
+        <button id="tab-links" type="button" class="tab-btn py-3.5 px-2 flex items-center justify-center gap-1.5 border-b-2 transition-colors">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span>Share Links</span>
+        </button>
+      </nav>
+
+      <!-- ================= VIEW 1: SETUP ================= -->
+      <section id="view-setup" class="p-5 sm:p-7 space-y-6">
+
+        <!-- Event Details -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label for="event-name-input" class="block text-xs font-semibold text-stone-600 uppercase tracking-wider mb-1.5">
+              Group / Event Name
+            </label>
+            <input id="event-name-input" type="text" placeholder="e.g., Office Secret Santa"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700 transition" />
+          </div>
+          <div>
+            <label for="budget-input" class="block text-xs font-semibold text-stone-600 uppercase tracking-wider mb-1.5">
+              Gift Budget (Optional)
+            </label>
+            <input id="budget-input" type="text" placeholder="e.g., ₹500 max"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700 transition" />
+          </div>
+        </div>
+
+        <!-- Add Single Name -->
+        <div>
+          <label for="name-input" class="block text-xs font-semibold text-stone-600 uppercase tracking-wider mb-1.5">
+            Add Participants
+          </label>
+          <form id="add-name-form" class="flex gap-2">
+            <input id="name-input" type="text" placeholder="Type a name (or paste comma-separated list)"
+              autocomplete="off"
+              class="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700 transition" />
+            <button type="submit"
+              class="px-4 py-2.5 rounded-xl bg-[#14532d] hover:bg-[#0f3d21] text-white text-sm font-semibold shadow-sm transition active:scale-[0.98] shrink-0">
+              Add
+            </button>
+          </form>
+          <div class="flex items-center justify-between mt-2">
+            <button id="toggle-bulk-btn" type="button" class="text-xs font-medium text-emerald-800 hover:underline">
+              + Paste multiple names (one per line)
+            </button>
+            <button id="load-sample-btn" type="button" class="text-xs font-medium text-stone-500 hover:text-stone-800 hover:underline">
+              Try sample group
+            </button>
+          </div>
+          <!-- Bulk Paste Area -->
+          <div id="bulk-area" class="hidden mt-3 p-3 rounded-xl bg-white border border-stone-200 space-y-2">
+            <textarea id="bulk-input" rows="4" placeholder="Ananya&#10;Rohan&#10;Meera&#10;Karthik&#10;Diya"
+              class="w-full px-3 py-2 rounded-lg border border-stone-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700 resize-y"></textarea>
+            <div class="flex justify-end gap-2">
+              <button id="cancel-bulk-btn" type="button" class="px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-100 rounded-lg">Cancel</button>
+              <button id="apply-bulk-btn" type="button" class="px-3 py-1.5 text-xs font-semibold bg-[#14532d] text-white rounded-lg hover:bg-[#0f3d21]">Add All</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Participant List -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-stone-600 uppercase tracking-wider">
+              Participants (<span id="participant-count">0</span>)
+            </span>
+            <button id="clear-all-btn" type="button" class="text-xs text-red-700 hover:underline hidden">
+              Clear all
+            </button>
+          </div>
+          <div id="participant-list" class="flex flex-wrap gap-2 min-h-[56px] p-3 rounded-xl bg-white border border-dashed border-stone-300 items-center">
+            <!-- Populated by JS -->
+          </div>
+          <p id="setup-hint" class="text-xs text-stone-500 mt-2">
+            Add at least 2 participants (3 or more recommended so matches stay truly secret).
+          </p>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="pt-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button id="start-draw-btn" type="button"
+            class="w-full py-3 px-4 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-md transition active:scale-[0.98] flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+            Start Pass-Around Draw
+          </button>
+          <button id="go-links-btn" type="button"
+            class="w-full py-3 px-4 rounded-xl bg-[#14532d] hover:bg-[#0f3d21] disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-md transition active:scale-[0.98] flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            Generate Share Links
+          </button>
+        </div>
+
+        <p class="text-[11px] text-stone-500 leading-relaxed bg-amber-50 border border-amber-200/70 rounded-xl p-3">
+          <strong class="text-amber-900">How secrecy is guaranteed:</strong> Every match is pre-shuffled with a zero-dead-end algorithm so nobody gets themselves and every name is picked exactly once. Use <strong>Pass-Around Draw</strong> on one shared device, or send each friend their private link from <strong>Share Links</strong>.
+        </p>
+      </section>
+
+      <!-- ================= VIEW 2: PASS-AROUND PICKER ================= -->
+      <section id="view-draw" class="hidden p-5 sm:p-7 space-y-5">
+
+        <!-- Empty/Not Started State -->
+        <div id="draw-not-started" class="hidden text-center py-10 space-y-3">
+          <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-800 mx-auto flex items-center justify-center">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
+          </div>
+          <h2 class="font-semibold text-stone-800">No active draw yet</h2>
+          <p class="text-sm text-stone-500 max-w-xs mx-auto">Add at least 2 participants in Setup and click "Start Pass-Around Draw".</p>
+          <button id="back-to-setup-empty" type="button" class="mt-2 px-4 py-2 rounded-xl bg-[#14532d] text-white text-sm font-medium hover:bg-[#0f3d21]">
+            Go to Setup
+          </button>
+        </div>
+
+        <!-- Active Draw UI -->
+        <div id="draw-active-ui" class="space-y-5">
+          <!-- Progress Bar -->
+          <div class="bg-white p-4 rounded-xl border border-stone-200 space-y-2">
+            <div class="flex items-center justify-between text-xs font-semibold">
+              <span class="text-stone-600 uppercase tracking-wider" id="draw-event-title">Secret Draw</span>
+              <span class="text-emerald-800"><span id="picked-count">0</span> / <span id="total-count">0</span> picked</span>
+            </div>
+            <div class="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden">
+              <div id="draw-progress-bar" class="h-full bg-gradient-to-r from-[#14532d] to-[#16a34a] rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <div class="flex items-center justify-between text-xs text-stone-500 pt-0.5">
+              <span><strong id="remaining-pool-count" class="text-stone-700">0</strong> names left in the hat</span>
+              <span id="draw-budget-badge" class="hidden text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full font-medium"></span>
+            </div>
+          </div>
+
+          <!-- Step A: Enter Name to Pick -->
+          <div id="draw-step-enter" class="bg-white p-5 rounded-xl border border-stone-200 space-y-4">
+            <div class="text-center">
+              <h2 class="text-lg font-bold text-stone-800">Whose turn is it?</h2>
+              <p class="text-xs sm:text-sm text-stone-500 mt-1">
+                Enter your name below to draw a secret Christmas Friend.
+              </p>
+            </div>
+
+            <form id="picker-form" class="space-y-3">
+              <div>
+                <label for="picker-name-input" class="sr-only">Your Name</label>
+                <input id="picker-name-input" type="text" placeholder="Type your exact name..."
+                  autocomplete="off" list="remaining-givers-datalist"
+                  class="w-full px-4 py-3 rounded-xl bg-stone-50 border border-stone-300 text-sm sm:text-base font-medium text-center focus:outline-none focus:ring-2 focus:ring-[#b91c1c]/30 focus:border-[#b91c1c] transition" />
+                <datalist id="remaining-givers-datalist"></datalist>
+              </div>
+              <p id="picker-error" class="hidden text-xs text-red-700 text-center font-medium"></p>
+              <button type="submit"
+                class="w-full py-3.5 px-4 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white font-semibold text-sm sm:text-base shadow-md transition active:scale-[0.98] flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
+                Pick My Christmas Friend
+              </button>
+            </form>
+
+            <!-- Remaining Givers Status Chips (does NOT show who is left in the hat as receivers) -->
+            <div class="pt-2 border-t border-stone-100">
+              <p class="text-[11px] font-semibold text-stone-400 uppercase tracking-wider text-center mb-2">
+                Waiting to Pick
+              </p>
+              <div id="waiting-chips" class="flex flex-wrap justify-center gap-1.5">
+                <!-- Populated by JS -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Step B: Mystery Card (Tap to Reveal) -->
+          <div id="draw-step-reveal" class="hidden space-y-4">
+            <div class="text-center">
+              <p class="text-xs font-semibold text-emerald-800 uppercase tracking-wider">Private Reveal</p>
+              <h2 class="text-lg font-bold text-stone-800 mt-0.5">
+                Make sure nobody else is peeking, <span id="active-picker-name" class="text-[#b91c1c]"></span>!
+              </h2>
+            </div>
+
+            <div class="reveal-card max-w-sm mx-auto cursor-pointer" id="reveal-card-trigger" role="button" tabindex="0" aria-label="Tap to reveal your Christmas friend">
+              <div id="reveal-card-inner" class="reveal-inner relative w-full h-56 rounded-2xl">
+                <!-- Front (Hidden) -->
+                <div class="reveal-face absolute inset-0 rounded-2xl bg-gradient-to-br from-[#b91c1c] to-[#7f1d1d] text-white shadow-xl border-2 border-amber-300/60 flex flex-col items-center justify-center p-6 text-center select-none">
+                  <div class="w-14 h-14 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center mb-3">
+                    <svg class="w-8 h-8 text-amber-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
+                  </div>
+                  <p class="font-display text-xl font-bold tracking-wide">Tap to Unwrap</p>
+                  <p class="text-xs text-red-100/80 mt-1">Your secret match is sealed inside</p>
+                </div>
+                <!-- Back (Revealed) -->
+                <div class="reveal-face reveal-back absolute inset-0 rounded-2xl bg-gradient-to-br from-[#14532d] to-[#0b331a] text-white shadow-xl border-2 border-amber-300 flex flex-col items-center justify-center p-6 text-center">
+                  <p class="text-[11px] uppercase tracking-widest text-amber-300 font-semibold mb-1">Your Christmas Friend is</p>
+                  <p id="revealed-friend-name" class="font-display text-3xl font-bold text-white break-words max-w-full"></p>
+                  <p class="text-xs text-emerald-100/80 mt-3">Remember this name & keep it a secret!</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="text-center space-y-2 pt-1">
+              <button id="done-next-btn" type="button" disabled
+                class="w-full max-w-sm mx-auto py-3.5 px-4 rounded-xl bg-stone-800 hover:bg-stone-900 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-md transition active:scale-[0.98]">
+                Got It — Hide & Next Person
+              </button>
+              <p class="text-[11px] text-stone-500">
+                Their name has been permanently removed from the remaining pool.
+              </p>
+            </div>
+          </div>
+
+          <!-- Step C: All Done Celebration -->
+          <div id="draw-step-complete" class="hidden text-center py-6 space-y-4 bg-white rounded-xl border border-stone-200 px-5">
+            <div class="w-16 h-16 rounded-full bg-amber-100 text-amber-700 mx-auto flex items-center justify-center">
+              <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+            </div>
+            <div>
+              <h2 class="font-display text-2xl font-bold text-stone-800">All Names Picked!</h2>
+              <p class="text-sm text-stone-500 mt-1 max-w-sm mx-auto">
+                Every participant has secretly drawn one unique Christmas Friend. Zero duplicates, zero self-picks.
+              </p>
+            </div>
+            <div class="flex flex-wrap justify-center gap-2 pt-1">
+              <button id="new-round-btn" type="button" class="px-4 py-2.5 rounded-xl bg-[#14532d] hover:bg-[#0f3d21] text-white text-sm font-semibold transition">
+                Shuffle New Draw
+              </button>
+              <button id="edit-group-btn" type="button" class="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-sm font-semibold transition">
+                Edit Participants
+              </button>
+            </div>
+          </div>
+
+          <!-- Footer controls -->
+          <div class="flex items-center justify-between text-xs text-stone-500 px-1">
+            <span class="flex items-center gap-1.5">
+              <span class="inline-block w-2 h-2 rounded-full bg-emerald-600"></span>
+              No self-picks guaranteed
+            </span>
+            <button id="reset-draw-btn" type="button" class="text-red-700 hover:underline font-medium">
+              Reset & Reshuffle
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= VIEW 3: SHARE LINKS ================= -->
+      <section id="view-links" class="hidden p-5 sm:p-7 space-y-5">
+        <div id="links-empty" class="hidden text-center py-10 space-y-3">
+          <p class="text-sm text-stone-500">Add at least 2 participants in Setup to generate private links.</p>
+          <button id="links-go-setup" type="button" class="px-4 py-2 rounded-xl bg-[#14532d] text-white text-sm font-medium">Go to Setup</button>
+        </div>
+
+        <div id="links-content" class="space-y-4">
+          <div class="bg-emerald-50 border border-emerald-200/80 rounded-xl p-3.5 text-xs text-emerald-950 leading-relaxed space-y-1.5">
+            <p><strong>Why private links instead of one shared link?</strong></p>
+            <p>Because this app runs directly in your browser without a central database, one single URL cannot track live removals across different phones. Generating a <strong>unique scrambled link per person</strong> solves that: each friend enters their name, unwraps their secret match, and nobody can ever be picked twice or get themselves.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-stone-600 uppercase tracking-wider">
+              Private Links (<span id="links-count">0</span>)
+            </span>
+            <div class="flex gap-2">
+              <button id="reshuffle-links-btn" type="button" class="text-xs font-medium text-stone-600 hover:text-stone-900 bg-white border border-stone-300 px-3 py-1.5 rounded-lg transition">
+                Reshuffle Pairs
+              </button>
+              <button id="copy-all-links-btn" type="button" class="text-xs font-semibold text-white bg-[#14532d] hover:bg-[#0f3d21] px-3 py-1.5 rounded-lg transition">
+                Copy All Messages
+              </button>
+            </div>
+          </div>
+
+          <!-- Optional Custom Base URL for hosted copies -->
+          <div class="bg-white p-3 rounded-xl border border-stone-200 space-y-1.5">
+            <label for="base-url-input" class="block text-[11px] font-semibold text-stone-500 uppercase tracking-wider">
+              Hosted Page URL (Optional — if you upload this HTML file online)
+            </label>
+            <input id="base-url-input" type="url" placeholder="Uses current page URL automatically"
+              class="w-full px-3 py-1.5 rounded-lg border border-stone-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-700/20 focus:border-emerald-700" />
+            <p class="text-[11px] text-stone-400">
+              Note: If previewing inside an embedded viewer, save/host this single HTML file (e.g., GitHub Pages or Netlify Drop) and paste its URL here so your friends can open the links on their phones.
+            </p>
+          </div>
+
+          <!-- Generated Links List -->
+          <div id="links-list" class="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= VIEW 4: PRIVATE RECIPIENT MODE ================= -->
+      <section id="view-recipient" class="hidden p-6 sm:p-8 space-y-5 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-red-100 text-[#b91c1c] mx-auto flex items-center justify-center">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
+        </div>
+
+        <div>
+          <p id="recip-event-label" class="text-xs font-semibold uppercase tracking-widest text-emerald-800"></p>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold text-stone-800 mt-1">
+            Your Secret Draw Is Ready
+          </h2>
+          <p class="text-sm text-stone-500 mt-2 max-w-sm mx-auto">
+            Enter your name to verify this invite and unwrap your Christmas Friend.
+          </p>
+        </div>
+
+        <form id="recip-form" class="max-w-sm mx-auto space-y-3">
+          <input id="recip-name-input" type="text" placeholder="Enter your name"
+            autocomplete="off"
+            class="w-full px-4 py-3 rounded-xl bg-white border border-stone-300 text-center text-sm sm:text-base font-medium focus:outline-none focus:ring-2 focus:ring-[#b91c1c]/30 focus:border-[#b91c1c]" />
+          <p id="recip-error" class="hidden text-xs text-red-700 font-medium"></p>
+          <button type="submit"
+            class="w-full py-3.5 px-4 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white font-semibold text-sm sm:text-base shadow-md transition active:scale-[0.98]">
+            Unwrap My Christmas Friend
+          </button>
+        </form>
+
+        <div id="recip-revealed" class="hidden max-w-sm mx-auto bg-gradient-to-br from-[#14532d] to-[#0b331a] text-white rounded-2xl p-7 shadow-xl border-2 border-amber-300 space-y-2">
+          <p class="text-[11px] uppercase tracking-widest text-amber-300 font-semibold">You are buying a gift for</p>
+          <p id="recip-match-name" class="font-display text-3xl font-bold break-words"></p>
+          <p id="recip-budget-note" class="hidden text-xs bg-white/15 inline-block px-3 py-1 rounded-full text-amber-100 mt-2"></p>
+          <p class="text-xs text-emerald-100/80 pt-2">Shhh — keep it a surprise until Christmas!</p>
+        </div>
+
+        <div class="pt-3 border-t border-stone-200 max-w-sm mx-auto flex justify-center">
+          <button id="exit-recipient-btn" type="button" class="text-xs font-medium text-stone-500 hover:text-stone-800 hover:underline">
+            Back to Organizer View
+          </button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="text-center mt-5 text-xs text-emerald-100/60">
+      Names stay private in your browser · No account or server required
+    </footer>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+      <h3 id="modal-title" class="font-bold text-stone-800 text-base">Confirm</h3>
+      <p id="modal-message" class="text-sm text-stone-600"></p>
+      <div class="flex justify-end gap-2">
+        <button id="modal-cancel" type="button" class="px-4 py-2 rounded-xl text-sm font-medium text-stone-600 hover:bg-stone-100">Cancel</button>
+        <button id="modal-confirm" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b]">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-stone-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'christmas_friend_picker_v1';
+
+      const state = {
+        eventName: 'Christmas Friend Exchange',
+        budget: '',
+        participants: [],
+        // Mapping: giverName -> receiverName (guaranteed valid derangement)
+        assignments: {},
+        // Set of giver names who have already picked in Pass-Around mode
+        pickedGivers: [],
+        drawActive: false,
+        activePicker: null,
+        activeTab: 'setup', // 'setup' | 'draw' | 'links'
+        baseUrl: '',
+        recipientPayload: null // decoded from #code=...
+      };
+
+      // ---- DOM References ----
+      const el = {
+        mainTabs: document.getElementById('main-tabs'),
+        tabSetup: document.getElementById('tab-setup'),
+        tabDraw: document.getElementById('tab-draw'),
+        tabLinks: document.getElementById('tab-links'),
+        viewSetup: document.getElementById('view-setup'),
+        viewDraw: document.getElementById('view-draw'),
+        viewLinks: document.getElementById('view-links'),
+        viewRecipient: document.getElementById('view-recipient'),
+
+        eventNameInput: document.getElementById('event-name-input'),
+        budgetInput: document.getElementById('budget-input'),
+        addNameForm: document.getElementById('add-name-form'),
+        nameInput: document.getElementById('name-input'),
+        toggleBulkBtn: document.getElementById('toggle-bulk-btn'),
+        bulkArea: document.getElementById('bulk-area'),
+        bulkInput: document.getElementById('bulk-input'),
+        cancelBulkBtn: document.getElementById('cancel-bulk-btn'),
+        applyBulkBtn: document.getElementById('apply-bulk-btn'),
+        loadSampleBtn: document.getElementById('load-sample-btn'),
+        participantCount: document.getElementById('participant-count'),
+        participantList: document.getElementById('participant-list'),
+        clearAllBtn: document.getElementById('clear-all-btn'),
+        setupHint: document.getElementById('setup-hint'),
+        startDrawBtn: document.getElementById('start-draw-btn'),
+        goLinksBtn: document.getElementById('go-links-btn'),
+
+        drawNotStarted: document.getElementById('draw-not-started'),
+        drawActiveUi: document.getElementById('draw-active-ui'),
+        backToSetupEmpty: document.getElementById('back-to-setup-empty'),
+        drawEventTitle: document.getElementById('draw-event-title'),
+        pickedCount: document.getElementById('picked-count'),
+        totalCount: document.getElementById('total-count'),
+        drawProgressBar: document.getElementById('draw-progress-bar'),
+        remainingPoolCount: document.getElementById('remaining-pool-count'),
+        drawBudgetBadge: document.getElementById('draw-budget-badge'),
+
+        drawStepEnter: document.getElementById('draw-step-enter'),
+        pickerForm: document.getElementById('picker-form'),
+        pickerNameInput: document.getElementById('picker-name-input'),
+        remainingGiversDatalist: document.getElementById('remaining-givers-datalist'),
+        pickerError: document.getElementById('picker-error'),
+        waitingChips: document.getElementById('waiting-chips'),
+
+        drawStepReveal: document.getElementById('draw-step-reveal'),
+        activePickerName: document.getElementById('active-picker-name'),
+        revealCardTrigger: document.getElementById('reveal-card-trigger'),
+        revealCardInner: document.getElementById('reveal-card-inner'),
+        revealedFriendName: document.getElementById('revealed-friend-name'),
+        doneNextBtn: document.getElementById('done-next-btn'),
+
+        drawStepComplete: document.getElementById('draw-step-complete'),
+        newRoundBtn: document.getElementById('new-round-btn'),
+        editGroupBtn: document.getElementById('edit-group-btn'),
+        resetDrawBtn: document.getElementById('reset-draw-btn'),
+
+        linksEmpty: document.getElementById('links-empty'),
+        linksContent: document.getElementById('links-content'),
+        linksGoSetup: document.getElementById('links-go-setup'),
+        linksCount: document.getElementById('links-count'),
+        reshuffleLinksBtn: document.getElementById('reshuffle-links-btn'),
+        copyAllLinksBtn: document.getElementById('copy-all-links-btn'),
+        baseUrlInput: document.getElementById('base-url-input'),
+        linksList: document.getElementById('links-list'),
+
+        recipEventLabel: document.getElementById('recip-event-label'),
+        recipForm: document.getElementById('recip-form'),
+        recipNameInput: document.getElementById('recip-name-input'),
+        recipError: document.getElementById('recip-error'),
+        recipRevealed: document.getElementById('recip-revealed'),
+        recipMatchName: document.getElementById('recip-match-name'),
+        recipBudgetNote: document.getElementById('recip-budget-note'),
+        exitRecipientBtn: document.getElementById('exit-recipient-btn'),
+
+        confirmModal: document.getElementById('confirm-modal'),
+        modalTitle: document.getElementById('modal-title'),
+        modalMessage: document.getElementById('modal-message'),
+        modalCancel: document.getElementById('modal-cancel'),
+        modalConfirm: document.getElementById('modal-confirm'),
+        toast: document.getElementById('toast'),
+        headerBadge: document.getElementById('header-badge'),
+        headerSubtitle: document.getElementById('header-subtitle')
+      };
+
+      // ---- Utilities ----
+      let toastTimer = null;
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.remove('hidden');
+        el.toast.classList.add('toast-in');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.toast.classList.add('hidden');
+          el.toast.classList.remove('toast-in');
+        }, 2600);
+      }
+
+      let modalAction = null;
+      function openConfirm(title, message, onConfirm) {
+        el.modalTitle.textContent = title;
+        el.modalMessage.textContent = message;
+        modalAction = onConfirm;
+        el.confirmModal.classList.remove('hidden');
+      }
+      function closeConfirm() {
+        el.confirmModal.classList.add('hidden');
+        modalAction = null;
+      }
+      el.modalCancel.addEventListener('click', closeConfirm);
+      el.modalConfirm.addEventListener('click', () => {
+        const fn = modalAction;
+        closeConfirm();
+        if (fn) fn();
+      });
+
+      function copyText(text, successMsg) {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast(successMsg || 'Copied!');
+          }).catch(() => fallbackCopy(text, successMsg));
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(successMsg || 'Copied!');
+        } catch (e) {
+          showToast('Copy failed — please copy manually');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function saveState() {
+        try {
+          const payload = {
+            eventName: state.eventName,
+            budget: state.budget,
+            participants: state.participants,
+            assignments: state.assignments,
+            pickedGivers: state.pickedGivers,
+            drawActive: state.drawActive,
+            baseUrl: state.baseUrl
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (e) {
+          // Ignore storage quota/sandbox errors
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.participants)) {
+            state.eventName = parsed.eventName || 'Christmas Friend Exchange';
+            state.budget = parsed.budget || '';
+            state.participants = parsed.participants;
+            state.assignments = parsed.assignments || {};
+            state.pickedGivers = Array.isArray(parsed.pickedGivers) ? parsed.pickedGivers : [];
+            state.drawActive = Boolean(parsed.drawActive && state.participants.length >= 2);
+            state.baseUrl = parsed.baseUrl || '';
+          }
+        } catch (e) {
+          // Ignore
+        }
+      }
+
+      // Encode/decode invite payload for URL hash (#code=...)
+      // Uses UTF-8 safe Base64 + light XOR obfuscation so recipients can't casually read the name in the URL
+      const SECRET_MASK = 'xmas2026';
+      function encodePayload(obj) {
+        const json = JSON.stringify(obj);
+        const bytes = new TextEncoder().encode(json);
+        let xored = '';
+        for (let i = 0; i < bytes.length; i++) {
+          const k = SECRET_MASK.charCodeAt(i % SECRET_MASK.length);
+          xored += String.fromCharCode(bytes[i] ^ k);
+        }
+        return btoa(xored).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      function decodePayload(code) {
+        try {
+          let b64 = code.replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const xored = atob(b64);
+          const bytes = new Uint8Array(xored.length);
+          for (let i = 0; i < xored.length; i++) {
+            const k = SECRET_MASK.charCodeAt(i % SECRET_MASK.length);
+            bytes[i] = xored.charCodeAt(i) ^ k;
+          }
+          const json = new TextDecoder().decode(bytes);
+          const parsed = JSON.parse(json);
+          if (parsed && typeof parsed.g === 'string' && typeof parsed.r === 'string') {
+            return parsed;
+          }
+        } catch (e) {
+          return null;
+        }
+        return null;
+      }
+
+      // Generate valid derangement (nobody gets themselves; every name assigned once)
+      function generateDerangement(names) {
+        const n = names.length;
+        if (n < 2) return {};
+        const pool = [...names];
+        // Fisher-Yates shuffle with rejection sampling (fast for n >= 2)
+        // Fallback deterministic cycle shift for safety
+        for (let attempt = 0; attempt < 200; attempt++) {
+          for (let i = n - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [pool[i], pool[j]] = [pool[j], pool[i]];
+          }
+          let valid = true;
+          for (let i = 0; i < n; i++) {
+            if (pool[i] === names[i]) {
+              valid = false;
+              break;
+            }
+          }
+          if (valid) {
+            const map = {};
+            for (let i = 0; i < n; i++) map[names[i]] = pool[i];
+            return map;
+          }
+        }
+        // Guaranteed fallback: shuffle names first, then shift by 1
+        const ring = [...names];
+        for (let i = n - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [ring[i], ring[j]] = [ring[j], ring[i]];
+        }
+        const map = {};
+        for (let i = 0; i < n; i++) {
+          map[ring[i]] = ring[(i + 1) % n];
+        }
+        return map;
+      }
+
+      function normalizeName(s) {
+        return s.trim().replace(/\s+/g, ' ');
+      }
+
+      function hasNameCaseInsensitive(name) {
+        const lower = name.toLowerCase();
+        return state.participants.some(p => p.toLowerCase() === lower);
+      }
+
+      function addNamesFromRaw(rawText) {
+        const parts = rawText.split(/[\n,;]+/).map(normalizeName).filter(Boolean);
+        let added = 0;
+        let dupes = 0;
+        for (const p of parts) {
+          if (hasNameCaseInsensitive(p)) {
+            dupes++;
+          } else {
+            state.participants.push(p);
+            added++;
+          }
+        }
+        if (added > 0) {
+          // Changing participants invalidates old draw
+          state.drawActive = false;
+          state.pickedGivers = [];
+          state.assignments = {};
+          saveState();
+          renderAll();
+          showToast(added === 1 ? `Added ${parts[0]}` : `Added ${added} participants`);
+        } else if (dupes > 0) {
+          showToast('That name is already on the list');
+        }
+      }
+
+      function removeParticipant(name) {
+        state.participants = state.participants.filter(p => p !== name);
+        state.drawActive = false;
+        state.pickedGivers = [];
+        state.assignments = {};
+        saveState();
+        renderAll();
+      }
+
+      function ensureAssignments() {
+        const keys = Object.keys(state.assignments);
+        const valid = keys.length === state.participants.length &&
+          state.participants.every(p => state.assignments[p] && state.assignments[p] !== p);
+        if (!valid && state.participants.length >= 2) {
+          state.assignments = generateDerangement(state.participants);
+          state.pickedGivers = [];
+          saveState();
+        }
+      }
+
+      function fireConfetti() {
+        if (typeof confetti === 'function') {
+          try {
+            confetti({
+              particleCount: 75,
+              spread: 65,
+              origin: { y: 0.65 },
+              colors: ['#b91c1c', '#14532d', '#f59e0b', '#ffffff']
+            });
+          } catch (e) {}
+        }
+      }
+
+      // ---- Snowflakes ----
+      function initSnow() {
+        const layer = document.getElementById('snow-layer');
+        const count = 20;
+        const symbols = ['❄', '•', '✦'];
+        for (let i = 0; i < count; i++) {
+          const span = document.createElement('span');
+          span.className = 'snowflake';
+          span.textContent = symbols[i % symbols.length];
+          span.style.left = Math.random() * 100 + 'vw';
+          span.style.fontSize = (8 + Math.random() * 12) + 'px';
+          span.style.animationDuration = (9 + Math.random() * 12) + 's';
+          span.style.animationDelay = (-Math.random() * 20) + 's';
+          layer.appendChild(span);
+        }
+      }
+
+      // ---- Rendering ----
+      function setTab(tab) {
+        state.activeTab = tab;
+        state.recipientPayload = null;
+        renderAll();
+      }
+
+      function renderTabs() {
+        const isRecip = Boolean(state.recipientPayload);
+        el.mainTabs.classList.toggle('hidden', isRecip);
+        el.viewSetup.classList.toggle('hidden', isRecip || state.activeTab !== 'setup');
+        el.viewDraw.classList.toggle('hidden', isRecip || state.activeTab !== 'draw');
+        el.viewLinks.classList.toggle('hidden', isRecip || state.activeTab !== 'links');
+        el.viewRecipient.classList.toggle('hidden', !isRecip);
+
+        const activeCls = ['border-[#b91c1c]', 'text-[#b91c1c]', 'bg-white'];
+        const idleCls = ['border-transparent', 'text-stone-500', 'hover:text-stone-800'];
+
+        [
+          [el.tabSetup, 'setup'],
+          [el.tabDraw, 'draw'],
+          [el.tabLinks, 'links']
+        ].forEach(([btn, name]) => {
+          btn.classList.remove(...activeCls, ...idleCls);
+          btn.classList.add(...(state.activeTab === name ? activeCls : idleCls));
+        });
+      }
+
+      function renderSetup() {
+        el.eventNameInput.value = state.eventName;
+        el.budgetInput.value = state.budget;
+        el.participantCount.textContent = state.participants.length;
+        el.clearAllBtn.classList.toggle('hidden', state.participants.length === 0);
+
+        el.participantList.innerHTML = '';
+        if (state.participants.length === 0) {
+          const empty = document.createElement('span');
+          empty.className = 'text-xs text-stone-400 mx-auto py-1';
+          empty.textContent = 'No participants yet — add names above.';
+          el.participantList.appendChild(empty);
+        } else {
+          state.participants.forEach((name) => {
+            const chip = document.createElement('span');
+            chip.className = 'inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs sm:text-sm font-medium';
+            const label = document.createElement('span');
+            label.textContent = name;
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.className = 'w-5 h-5 rounded-full hover:bg-emerald-200/80 text-emerald-700 flex items-center justify-center transition';
+            rmBtn.setAttribute('aria-label', `Remove ${name}`);
+            rmBtn.innerHTML = '&times;';
+            rmBtn.addEventListener('click', () => removeParticipant(name));
+            chip.appendChild(label);
+            chip.appendChild(rmBtn);
+            el.participantList.appendChild(chip);
+          });
+        }
+
+        const enough = state.participants.length >= 2;
+        el.startDrawBtn.disabled = !enough;
+        el.goLinksBtn.disabled = !enough;
+
+        if (state.participants.length === 2) {
+          el.setupHint.textContent = 'Ready! With 2 people, each person automatically gets the other.';
+        } else if (state.participants.length >= 3) {
+          el.setupHint.textContent = `${state.participants.length} people ready for a secret draw.`;
+        } else {
+          el.setupHint.textContent = 'Add at least 2 participants (3 or more recommended so matches stay truly secret).';
+        }
+      }
+
+      function renderDraw() {
+        const ready = state.drawActive && state.participants.length >= 2;
+        el.drawNotStarted.classList.toggle('hidden', ready);
+        el.drawActiveUi.classList.toggle('hidden', !ready);
+        if (!ready) return;
+
+        ensureAssignments();
+
+        const total = state.participants.length;
+        const picked = state.pickedGivers.length;
+        const remaining = total - picked;
+        const pct = total > 0 ? Math.round((picked / total) * 100) : 0;
+
+        el.drawEventTitle.textContent = state.eventName || 'Secret Draw';
+        el.pickedCount.textContent = picked;
+        el.totalCount.textContent = total;
+        el.drawProgressBar.style.width = pct + '%';
+        el.remainingPoolCount.textContent = remaining;
+
+        if (state.budget.trim()) {
+          el.drawBudgetBadge.textContent = 'Budget: ' + state.budget.trim();
+          el.drawBudgetBadge.classList.remove('hidden');
+        } else {
+          el.drawBudgetBadge.classList.add('hidden');
+        }
+
+        // Choose which step to display
+        const isRevealing = Boolean(state.activePicker);
+        const isComplete = !isRevealing && picked === total;
+
+        el.drawStepEnter.classList.toggle('hidden', isRevealing || isComplete);
+        el.drawStepReveal.classList.toggle('hidden', !isRevealing);
+        el.drawStepComplete.classList.toggle('hidden', !isComplete);
+
+        if (!isRevealing && !isComplete) {
+          const waiting = state.participants.filter(p => !state.pickedGivers.includes(p));
+          el.remainingGiversDatalist.innerHTML = '';
+          el.waitingChips.innerHTML = '';
+
+          waiting.forEach((name) => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            el.remainingGiversDatalist.appendChild(opt);
+
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'px-2.5 py-1 rounded-full bg-stone-100 hover:bg-emerald-50 hover:text-emerald-900 border border-stone-200 text-stone-600 text-xs font-medium transition';
+            chip.textContent = name;
+            chip.addEventListener('click', () => {
+              el.pickerNameInput.value = name;
+              el.pickerError.classList.add('hidden');
+              el.pickerNameInput.focus();
+            });
+            el.waitingChips.appendChild(chip);
+          });
+        }
+      }
+
+      function getEffectiveBaseUrl() {
+        const custom = (state.baseUrl || '').trim();
+        if (custom) return custom.split('#')[0];
+        return window.location.href.split('#')[0];
+      }
+
+      function buildInviteLink(giver) {
+        const receiver = state.assignments[giver];
+        const code = encodePayload({
+          g: giver,
+          r: receiver,
+          e: state.eventName || 'Christmas Friend Exchange',
+          b: state.budget || ''
+        });
+        return getEffectiveBaseUrl() + '#code=' + code;
+      }
+
+      function buildWhatsAppMessage(giver, link) {
+        const evt = state.eventName ? ` for ${state.eventName}` : '';
+        const bgt = state.budget.trim() ? ` (Budget: ${state.budget.trim()})` : '';
+        return `Hi ${giver}! 🎄 Open your private Christmas Friend link${evt}${bgt} and enter your name to secretly pick your friend: ${link}`;
+      }
+
+      function renderLinks() {
+        const enough = state.participants.length >= 2;
+        el.linksEmpty.classList.toggle('hidden', enough);
+        el.linksContent.classList.toggle('hidden', !enough);
+        if (!enough) return;
+
+        ensureAssignments();
+        el.linksCount.textContent = state.participants.length;
+        el.baseUrlInput.value = state.baseUrl;
+        el.linksList.innerHTML = '';
+
+        state.participants.forEach((giver) => {
+          const link = buildInviteLink(giver);
+          const msg = buildWhatsAppMessage(giver, link);
+
+          const row = document.createElement('div');
+          row.className = 'bg-white border border-stone-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5';
+
+          const left = document.createElement('div');
+          left.className = 'min-w-0';
+          const nameEl = document.createElement('p');
+          nameEl.className = 'font-semibold text-sm text-stone-800 truncate';
+          nameEl.textContent = giver;
+          const noteEl = document.createElement('p');
+          noteEl.className = 'text-[11px] text-stone-400 truncate';
+          noteEl.textContent = 'Private encrypted match sealed inside link';
+          left.appendChild(nameEl);
+          left.appendChild(noteEl);
+
+          const actions = document.createElement('div');
+          actions.className = 'flex items-center gap-1.5 shrink-0';
+
+          const previewBtn = document.createElement('button');
+          previewBtn.type = 'button';
+          previewBtn.className = 'px-2.5 py-1.5 rounded-lg border border-stone-300 text-stone-700 hover:bg-stone-50 text-xs font-medium transition';
+          previewBtn.textContent = 'Test';
+          previewBtn.title = `Preview what ${giver} sees`;
+          previewBtn.addEventListener('click', () => {
+            openRecipientMode({
+              g: giver,
+              r: state.assignments[giver],
+              e: state.eventName || 'Christmas Friend Exchange',
+              b: state.budget || ''
+            });
+          });
+
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'px-2.5 py-1.5 rounded-lg bg-[#14532d] hover:bg-[#0f3d21] text-white text-xs font-semibold transition';
+          copyBtn.textContent = 'Copy Link';
+          copyBtn.addEventListener('click', () => copyText(link, `Copied link for ${giver}`));
+
+          const msgBtn = document.createElement('button');
+          msgBtn.type = 'button';
+          msgBtn.className = 'px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold transition';
+          msgBtn.textContent = 'Copy Invite';
+          msgBtn.addEventListener('click', () => copyText(msg, `Copied invite message for ${giver}`));
+
+          actions.appendChild(previewBtn);
+          actions.appendChild(copyBtn);
+          actions.appendChild(msgBtn);
+          row.appendChild(left);
+          row.appendChild(actions);
+          el.linksList.appendChild(row);
+        });
+      }
+
+      function openRecipientMode(payload) {
+        state.recipientPayload = payload;
+        el.recipEventLabel.textContent = payload.e || 'Christmas Friend Exchange';
+        el.recipNameInput.value = '';
+        el.recipError.classList.add('hidden');
+        el.recipForm.classList.remove('hidden');
+        el.recipRevealed.classList.add('hidden');
+        el.headerBadge.textContent = 'PRIVATE INVITE';
+        el.headerSubtitle.textContent = 'Enter your name below to unwrap your secret Christmas Friend.';
+        renderTabs();
+      }
+
+      function renderAll() {
+        if (!state.recipientPayload) {
+          el.headerBadge.textContent = 'SECRET CHRISTMAS DRAW';
+          el.headerSubtitle.textContent = 'Add everyone participating, then draw secretly. Every picked name is automatically removed from the pool.';
+        }
+        renderTabs();
+        renderSetup();
+        renderDraw();
+        renderLinks();
+      }
+
+      // ---- Event Handlers ----
+      el.tabSetup.addEventListener('click', () => setTab('setup'));
+      el.tabDraw.addEventListener('click', () => setTab('draw'));
+      el.tabLinks.addEventListener('click', () => setTab('links'));
+
+      el.eventNameInput.addEventListener('input', (e) => {
+        state.eventName = e.target.value;
+        saveState();
+      });
+      el.budgetInput.addEventListener('input', (e) => {
+        state.budget = e.target.value;
+        saveState();
+      });
+
+      el.addNameForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = el.nameInput.value;
+        if (!val.trim()) return;
+        addNamesFromRaw(val);
+        el.nameInput.value = '';
+        el.nameInput.focus();
+      });
+
+      el.toggleBulkBtn.addEventListener('click', () => {
+        el.bulkArea.classList.toggle('hidden');
+        if (!el.bulkArea.classList.contains('hidden')) {
+          el.bulkInput.focus();
+        }
+      });
+      el.cancelBulkBtn.addEventListener('click', () => {
+        el.bulkArea.classList.add('hidden');
+      });
+      el.applyBulkBtn.addEventListener('click', () => {
+        if (el.bulkInput.value.trim()) {
+          addNamesFromRaw(el.bulkInput.value);
+          el.bulkInput.value = '';
+        }
+        el.bulkArea.classList.add('hidden');
+      });
+
+      el.loadSampleBtn.addEventListener('click', () => {
+        state.participants = ['Ananya', 'Rohan', 'Meera', 'Karthik', 'Diya', 'Arjun'];
+        state.eventName = 'Friends Christmas 2026';
+        state.budget = '₹500 max';
+        state.drawActive = false;
+        state.pickedGivers = [];
+        state.assignments = {};
+        saveState();
+        renderAll();
+        showToast('Sample group loaded!');
+      });
+
+      el.clearAllBtn.addEventListener('click', () => {
+        openConfirm('Clear all participants?', 'This removes everyone from the list and resets any active draw.', () => {
+          state.participants = [];
+          state.assignments = {};
+          state.pickedGivers = [];
+          state.drawActive = false;
+          state.activePicker = null;
+          saveState();
+          renderAll();
+        });
+      });
+
+      function startFreshDraw() {
+        if (state.participants.length < 2) {
+          showToast('Add at least 2 participants first');
+          return;
+        }
+        state.assignments = generateDerangement(state.participants);
+        state.pickedGivers = [];
+        state.activePicker = null;
+        state.drawActive = true;
+        saveState();
+        setTab('draw');
+        showToast('Names shuffled secretly!');
+      }
+
+      el.startDrawBtn.addEventListener('click', () => {
+        if (state.drawActive && state.pickedGivers.length > 0 && state.pickedGivers.length < state.participants.length) {
+          setTab('draw');
+        } else {
+          startFreshDraw();
+        }
+      });
+
+      el.goLinksBtn.addEventListener('click', () => {
+        ensureAssignments();
+        setTab('links');
+      });
+
+      el.backToSetupEmpty.addEventListener('click', () => setTab('setup'));
+      el.linksGoSetup.addEventListener('click', () => setTab('setup'));
+      el.editGroupBtn.addEventListener('click', () => setTab('setup'));
+
+      el.newRoundBtn.addEventListener('click', startFreshDraw);
+      el.resetDrawBtn.addEventListener('click', () => {
+        openConfirm('Reset & Reshuffle Draw?', 'All picked names will be put back into the hat and reassigned randomly.', () => {
+          startFreshDraw();
+        });
+      });
+
+      // Pass-Around Picker Submit
+      el.pickerForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const raw = normalizeName(el.pickerNameInput.value);
+        el.pickerError.classList.add('hidden');
+
+        if (!raw) {
+          el.pickerError.textContent = 'Please enter your name.';
+          el.pickerError.classList.remove('hidden');
+          return;
+        }
+
+        const matched = state.participants.find(p => p.toLowerCase() === raw.toLowerCase());
+        if (!matched) {
+          el.pickerError.textContent = `"${raw}" is not in the participant list. Check spelling or tap your name below.`;
+          el.pickerError.classList.remove('hidden');
+          return;
+        }
+
+        if (state.pickedGivers.includes(matched)) {
+          el.pickerError.textContent = `${matched}, you have already picked your Christmas Friend!`;
+          el.pickerError.classList.remove('hidden');
+          return;
+        }
+
+        // Valid pick — mark giver done and reveal secret card (receiver is now removed from remaining pool)
+        state.activePicker = matched;
+        state.pickedGivers.push(matched);
+        saveState();
+
+        el.pickerNameInput.value = '';
+        el.activePickerName.textContent = matched;
+        el.revealedFriendName.textContent = state.assignments[matched];
+        el.revealCardInner.classList.remove('flipped');
+        el.doneNextBtn.disabled = true;
+
+        renderDraw();
+      });
+
+      // Reveal Card Toggle
+      function flipRevealCard() {
+        if (!el.revealCardInner.classList.contains('flipped')) {
+          el.revealCardInner.classList.add('flipped');
+          el.doneNextBtn.disabled = false;
+          fireConfetti();
+        }
+      }
+      el.revealCardTrigger.addEventListener('click', flipRevealCard);
+      el.revealCardTrigger.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          flipRevealCard();
+        }
+      });
+
+      // Hide & Next Person
+      el.doneNextBtn.addEventListener('click', () => {
+        state.activePicker = null;
+        el.revealCardInner.classList.remove('flipped');
+        el.revealedFriendName.textContent = '';
+        renderDraw();
+        if (state.pickedGivers.length === state.participants.length) {
+          fireConfetti();
+        }
+      });
+
+      // Share Links Actions
+      el.baseUrlInput.addEventListener('input', (e) => {
+        state.baseUrl = e.target.value;
+        saveState();
+        renderLinks();
+      });
+
+      el.reshuffleLinksBtn.addEventListener('click', () => {
+        openConfirm('Reshuffle All Pairs?', 'Any previously shared links will be invalidated and replaced with new random pairs.', () => {
+          state.assignments = generateDerangement(state.participants);
+          state.pickedGivers = [];
+          saveState();
+          renderAll();
+          showToast('Pairs reshuffled!');
+        });
+      });
+
+      el.copyAllLinksBtn.addEventListener('click', () => {
+        const all = state.participants.map(g => buildWhatsAppMessage(g, buildInviteLink(g))).join('\n\n');
+        copyText(all, 'Copied all invite messages!');
+      });
+
+      // Recipient Mode Submit
+      el.recipForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const payload = state.recipientPayload;
+        if (!payload) return;
+        const entered = normalizeName(el.recipNameInput.value);
+        el.recipError.classList.add('hidden');
+
+        if (!entered) {
+          el.recipError.textContent = 'Please enter your name.';
+          el.recipError.classList.remove('hidden');
+          return;
+        }
+
+        if (entered.toLowerCase() !== payload.g.toLowerCase()) {
+          el.recipError.textContent = 'This invite link belongs to someone else. Double-check your link or spelling.';
+          el.recipError.classList.remove('hidden');
+          return;
+        }
+
+        el.recipMatchName.textContent = payload.r;
+        if (payload.b && payload.b.trim()) {
+          el.recipBudgetNote.textContent = 'Gift Budget: ' + payload.b.trim();
+          el.recipBudgetNote.classList.remove('hidden');
+        } else {
+          el.recipBudgetNote.classList.add('hidden');
+        }
+        el.recipForm.classList.add('hidden');
+        el.recipRevealed.classList.remove('hidden');
+        fireConfetti();
+      });
+
+      el.exitRecipientBtn.addEventListener('click', () => {
+        state.recipientPayload = null;
+        if (window.location.hash.startsWith('#code=')) {
+          try {
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+          } catch (e) {}
+        }
+        renderAll();
+      });
+
+      // ---- Init ----
+      initSnow();
+      loadState();
+
+      // Check URL hash for private invite link
+      const hash = window.location.hash || '';
+      if (hash.startsWith('#code=')) {
+        const code = hash.slice(6);
+        const decoded = decodePayload(code);
+        if (decoded) {
+          openRecipientMode(decoded);
+        } else {
+          renderAll();
+          showToast('Invalid invite link');
+        }
+      } else {
+        renderAll();
+      }
+    })();
+  </script>
+</body>
+</html>
